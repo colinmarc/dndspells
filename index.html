@@ -185,6 +185,13 @@
       <h2>Spellbook</h2>
       <div id="filters">
       <div class="filtercat">
+        Rules:
+        <select id="edition">
+          <option value="2024" selected>2024 5e</option>
+          <option value="2014">2014 5e</option>
+        </select>
+      </div>
+      <div class="filtercat">
         Load preset:
         <select id="presetselect">
         <option value="none" selected>Choose one</option>
@@ -238,57 +245,15 @@
         </div>
         <div class="filtercat">
           <b>Source:</b> (<a id="clearsources" class="filterbutton">clear</a>)
-          <a id="filterphb" class="filterbutton filtersource selected">PHB</a>
-          <a id="filtereepc" class="filterbutton filtersource">EEPC</a>
-          <a id="filterscag" class="filterbutton filtersource">SCAG</a>
-          <a id="filteruatobm" class="filterbutton filtersource">UA</a>
+          <span id="sourcefilters"></span>
         </div>
         <div class="filtercat">
           <b>Spell List:</b> (<a id="clearlists" class="filterbutton">clear</a>)<br/>
 
           Class:
-          <a id="filterbard" class="filterbutton filterclass">Bard</a>
-          <a id="filtercleric" class="filterbutton filterclass">Cleric</a>
-          <a id="filterdruid" class="filterbutton filterclass">Druid</a>
-          <a id="filterpaladin" class="filterbutton filterclass">Paladin</a>
-          <a id="filterranger" class="filterbutton filterclass">Ranger</a>
-          <a id="filtersorcerer" class="filterbutton filterclass">Sorcerer</a>
-          <a id="filterwizard" class="filterbutton filterclass">Wizard</a>
-          <a id="filterwarlock" class="filterbutton filterclass">Warlock</a>
-          <a id="filterritualcaster" class="filterbutton filterclass">Ritual Caster</a>
+          <span id="classfilters"></span>
           <br/>
-
-          Cleric Domain:
-          <a id="filterknowledge" class="filterbutton filterdomain">Knowledge</a>
-          <a id="filterlife" class="filterbutton filterdomain">Life</a>
-          <a id="filterlight" class="filterbutton filterdomain">Light</a>
-          <a id="filternature" class="filterbutton filterdomain">Nature</a>
-          <a id="filtertempest" class="filterbutton filterdomain">Tempest</a>
-          <a id="filtertrickery" class="filterbutton filterdomain">Trickery</a>
-          <a id="filterwar" class="filterbutton filterdomain">War</a>
-          <br/>
-
-          Druid Circle:
-          <a id="filterarctic" class="filterbutton filtercircle">Arctic</a>
-          <a id="filtercoast" class="filterbutton filtercircle">Coast</a>
-          <a id="filterdesert" class="filterbutton filtercircle">Desert</a>
-          <a id="filterforest" class="filterbutton filtercircle">Forest</a>
-          <a id="filtergrassland" class="filterbutton filtercircle">Grassland</a>
-          <a id="filtermountain" class="filterbutton filtercircle">Mountain</a>
-          <a id="filterswamp" class="filterbutton filtercircle">Swamp</a>
-          <a id="filterunderdark" class="filterbutton filtercircle">Underdark</a>
-          <br/>
-
-          Paladin Oaths:
-          <a id="filterancients" class="filterbutton filteroath">Ancients</a>
-          <a id="filterdevotion" class="filterbutton filteroath">Devotion</a>
-          <a id="filtervengeance" class="filterbutton filteroath">Vengeance</a>
-          <br/>
-
-          Warlock Patrons:
-          <a id="filterarchfey" class="filterbutton filterpatron">Archfey</a>
-          <a id="filterfiend" class="filterbutton filterpatron">Fiend</a>
-          <a id="filtergreatoldone" class="filterbutton filterpatron">Great Old One</a>
+          <div id="subclassfilters"></div>
         </div>
         <div class="filtercat">
           <b>School:</b> (<a id="clearschools" class="filterbutton filterschool">clear</a>)

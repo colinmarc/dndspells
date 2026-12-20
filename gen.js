@@ -18,25 +18,28 @@ var template = `
 
 Mustache.parse(template);
 
-var query = window.location.search.substring(1),
-    spellbook = new BitSet('0x' + query).toArray().sort().map(id => spells[id]);
-
-spellbook.sort(function(a, b) {
-  if (a.level === b.level)
-    return a.name < b.name ? -1 : 1;
-  else
-    return a.level - b.level;
-});
-
-for (let sp of spellbook) {
-  if (sp.level === 0)
-    sp.type = `${sp.school} cantrip`
-  else
-    sp.type = `${sp.level_desc} ${sp.school.toLowerCase()}`
-}
+var query = window.location.search.substring(1).split('&')[0];
 
 window.onload = function () {
-  document.getElementById('spells').innerHTML = Mustache.render(template, {spells: spellbook});
+  loadSpells().then(function(data) {
+    var spellbook = new BitSet('0x' + query).toArray().map(id => data.byId[id]).filter(Boolean);
+
+    spellbook.sort(function(a, b) {
+      if (a.level === b.level)
+        return a.name < b.name ? -1 : 1;
+      else
+        return a.level - b.level;
+    });
+
+    for (let sp of spellbook) {
+      if (sp.level === 0)
+        sp.type = `${sp.school} cantrip`
+      else
+        sp.type = `${sp.level_desc} ${sp.school.toLowerCase()}`
+    }
+
+    document.getElementById('spells').innerHTML = Mustache.render(template, {spells: spellbook});
+  });
 }
 
 var closeHeader = function() {

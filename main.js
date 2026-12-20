@@ -38,7 +38,12 @@ function intersects(sp, filter) {
 }
 
 $(document).ready(function() {
-  var $selectedTable = $('#selectedtable'),
+  var query = window.location.search.substring(1).split('&'),
+      edition = query[0] === '' || query.indexOf('2024') !== -1 ? '2024' : '2014';
+
+  loadSpells(edition).then(function(data) {
+  var spells = data.spells,
+      $selectedTable = $('#selectedtable'),
       $selectedTableBody = $('#selectedtablebody'),
       $searchTable = $('#searchtable'),
       $searchTableBody = $('#searchtablebody'),
@@ -49,12 +54,9 @@ $(document).ready(function() {
 
       // These filters are OR filters with eachother, but AND filters otherwise
       filterClasses = new Set(),
-      filterDomains = new Set(),
-      filterCircles = new Set(),
-      filterOaths = new Set(),
-      filterPatrons = new Set(),
+      filterSubclasses = new Set(),
 
-      filterSources = new Set(['PHB']),
+      filterSources = new Set(),
       filterLevels = new Set(),
       filterSchools = new Set(),
       filterSearch = '';
@@ -69,13 +71,9 @@ $(document).ready(function() {
     if (filterSources.size !== 0 && !filterSources.has(sp.source))
       return false;
 
-    if ((filterClasses.size + filterDomains.size + filterCircles.size +
-           filterOaths.size + filterPatrons.size) !== 0 &&
+    if ((filterClasses.size + filterSubclasses.size) !== 0 &&
        !(intersects(sp.class, filterClasses) ||
-         intersects(sp.cleric_domain, filterDomains) ||
-         intersects(sp.druid_circle, filterCircles) ||
-         intersects(sp.paladin_oath, filterOaths) ||
-         intersects(sp.warlock_patron, filterPatrons))) return false;
+         intersects(sp.subclasses, filterSubclasses))) return false;
 
     if (filterSchools.size !== 0 && !filterSchools.has(sp.school))
       return false;
@@ -121,8 +119,6 @@ $(document).ready(function() {
 
   // Initial render.
   spells.forEach(function(sp, i) {
-    sp.id = i;
-
     var $row = $(Mustache.render(searchSpellTemplate, sp));
     $row.data('sp', sp);
 
@@ -197,7 +193,7 @@ $(document).ready(function() {
   }
 
   var updateSelected = function() {
-    var ref = selectedSpellsBitSet.toString(16);
+    var ref = selectedSpellsBitSet.toString(16) + (edition === '2024' ? '&2024' : '');
 
     $generate.attr('href', 'gen.html?' + ref)
     history.replaceState(history.state, document.title, window.location.pathname + '?' + ref);
@@ -211,9 +207,8 @@ $(document).ready(function() {
   });
 
   // Load from querystring.
-  if (window.location.search !== "") {
-    new BitSet('0x' + window.location.search.substring(1)).toArray().map(id =>
-      selectSpell(spells[id]));
+  if (query[0] !== "") {
+    new BitSet('0x' + query[0]).toArray().map(id => data.byId[id]).filter(Boolean).forEach(selectSpell);
 
     sortSelected();
     updateSelected();
@@ -265,8 +260,8 @@ $(document).ready(function() {
 
     console.time('preset');
 
-    presets.get(preset).map(id => spells[id]).filter(function(sp) {
-      if (source === 'phb' && sp.source !== 'PHB')
+    presets.get(preset).map(id => data.byId[id]).filter(function(sp) {
+      if (source === 'phb' && sp.source !== 'PHB' && sp.source !== 'XPHB')
         return false;
 
       return sp.level <= maxLevel;
@@ -289,198 +284,18 @@ $(document).ready(function() {
     $(`<option value="${name}">${desc}</option>`).appendTo($presetSelect);
   }
 
-  addPreset('cleric', 'Cleric Base', [4, 10, 13, 20, 21, 26, 28, 30, 33, 35, 37,
-  40, 48, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95, 99, 103, 104, 108, 109,
-  110, 115, 116, 118, 120, 130, 134, 140, 150, 153, 154, 159, 162, 167, 170,
-  174, 175, 176, 180, 185, 187, 189, 190, 194, 196, 198, 199, 202, 206, 207,
-  218, 219, 227, 230, 232, 237, 238, 243, 250, 251, 252, 256, 259, 286, 287,
-  288, 295, 303, 304, 305, 306, 308, 313, 315, 316, 317, 319, 321, 322, 324,
-  328, 334, 337, 345, 347, 351, 352, 355, 364, 371, 378, 384, 385, 399, 402,
-  411, 413]);
+  CLASSES.forEach(function(c) {
+    var base = spells.filter(sp => sp.class.indexOf(c) !== -1);
+    if (base.length === 0) return;
 
-  addPreset('clericknowledge', 'Cleric: Knowledge', [4, 10, 13, 15, 20, 21, 26,
-  28, 30, 33, 35, 37, 40, 48, 56, 61, 62, 68, 72, 83, 85, 87, 88, 93, 94, 95,
-  99, 103, 104, 108, 109, 110, 115, 116, 118, 120, 130, 134, 140, 150, 153, 154,
-  159, 162, 167, 170, 174, 175, 176, 180, 185, 187, 189, 190, 194, 196, 198,
-  199, 202, 206, 207, 213, 218, 219, 227, 230, 232, 237, 238, 243, 250, 251,
-  252, 256, 259, 276, 286, 287, 288, 295, 303, 304, 305, 306, 308, 313, 315,
-  316, 317, 319, 321, 322, 324, 328, 334, 337, 345, 347, 351, 352, 355, 359,
-  364, 371, 378, 384, 385, 399, 402, 411, 413]);
+    addPreset(c, `${c} Base`, base.map(sp => sp.id));
+    data.subclasses.filter(sc => sc.className === c).forEach(sc =>
+      addPreset(sc.key, sc.key, base.concat(sc.spells.filter(sp => base.indexOf(sp) === -1)).map(sp => sp.id)));
+  });
 
-  addPreset('clericlife', 'Cleric: Life', [4, 10, 13, 20, 21, 26, 28, 30, 33,
-  35, 37, 40, 48, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95, 99, 103, 104, 108,
-  109, 110, 115, 116, 118, 120, 130, 134, 140, 150, 153, 154, 159, 162, 167,
-  170, 174, 175, 176, 180, 185, 187, 189, 190, 194, 196, 198, 199, 202, 206,
-  207, 218, 219, 227, 230, 232, 237, 238, 243, 250, 251, 252, 256, 259, 286,
-  287, 288, 295, 303, 304, 305, 306, 308, 313, 315, 316, 317, 319, 321, 322,
-  324, 328, 334, 337, 345, 347, 351, 352, 355, 364, 371, 378, 384, 385, 399,
-  402, 411, 413]);
-
-  addPreset('clericlight', 'Cleric: Light', [4, 10, 13, 20, 21, 26, 28, 30, 33,
-  35, 37, 40, 46, 48, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95, 99, 103, 104,
-  108, 109, 110, 115, 116, 118, 120, 130, 134, 140, 145, 150, 153, 154, 156,
-  159, 162, 163, 167, 170, 174, 175, 176, 180, 185, 187, 189, 190, 194, 196,
-  198, 199, 202, 206, 207, 218, 219, 227, 230, 232, 237, 238, 243, 250, 251,
-  252, 256, 259, 286, 287, 288, 295, 303, 304, 305, 306, 308, 313, 315, 316,
-  317, 319, 321, 322, 323, 324, 328, 334, 337, 345, 347, 351, 352, 355, 364,
-  371, 378, 384, 385, 392, 399, 402, 411, 413]);
-
-  addPreset('clericnature', 'Cleric: Nature', [4, 7, 10, 13, 20, 21, 26, 28, 29,
-  30, 33, 35, 37, 40, 48, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95, 99, 103,
-  104, 108, 109, 110, 115, 116, 118, 120, 121, 130, 134, 140, 150, 153, 154,
-  159, 162, 167, 170, 174, 175, 176, 180, 182, 185, 187, 189, 190, 194, 196,
-  198, 199, 202, 206, 207, 218, 219, 227, 230, 232, 237, 238, 243, 250, 251,
-  252, 256, 259, 286, 287, 288, 289, 295, 303, 304, 305, 306, 308, 313, 315,
-  316, 317, 319, 321, 322, 324, 328, 334, 337, 345, 346, 347, 350, 351, 352,
-  355, 364, 371, 378, 382, 384, 385, 399, 402, 408, 411, 413]);
-
-  addPreset('clerictempest', 'Cleric: Tempest', [4, 10, 13, 20, 21, 26, 28, 30,
-  33, 35, 37, 40, 47, 48, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95, 99, 103,
-  104, 107, 108, 109, 110, 115, 116, 118, 120, 130, 134, 140, 150, 153, 154,
-  159, 162, 166, 167, 170, 174, 175, 176, 180, 185, 187, 189, 190, 192, 194,
-  196, 198, 199, 202, 206, 207, 212, 218, 219, 227, 230, 232, 237, 238, 243,
-  250, 251, 252, 256, 259, 286, 287, 288, 295, 303, 304, 305, 306, 308, 313,
-  315, 316, 317, 319, 321, 322, 324, 328, 332, 334, 337, 342, 345, 347, 351,
-  352, 355, 364, 371, 375, 378, 384, 385, 399, 402, 411, 413]);
-
-  addPreset('clerictrickery', 'Cleric: Trickery', [4, 10, 13, 20, 21, 26, 28,
-  30, 33, 35, 37, 40, 41, 48, 51, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95,
-  99, 103, 104, 108, 109, 110, 112, 113, 115, 116, 118, 120, 124, 130, 134, 140,
-  150, 153, 154, 159, 162, 167, 170, 174, 175, 176, 180, 185, 187, 189, 190,
-  194, 196, 198, 199, 202, 206, 207, 218, 219, 227, 230, 232, 237, 238, 243,
-  250, 251, 252, 256, 259, 265, 268, 281, 286, 287, 288, 291, 295, 303, 304,
-  305, 306, 308, 313, 315, 316, 317, 319, 321, 322, 324, 328, 334, 337, 345,
-  347, 351, 352, 355, 364, 371, 378, 384, 385, 399, 402, 411, 413]);
-
-  addPreset('clericwar', 'Cleric: War', [4, 10, 13, 20, 21, 26, 28, 30, 33, 35,
-  37, 40, 48, 56, 61, 62, 72, 83, 85, 87, 88, 93, 94, 95, 98, 99, 103, 104, 108,
-  109, 110, 115, 116, 118, 119, 120, 130, 134, 140, 150, 153, 154, 159, 162,
-  167, 170, 174, 175, 176, 180, 185, 187, 189, 190, 194, 196, 198, 199, 202,
-  205, 206, 207, 218, 219, 227, 230, 232, 237, 238, 243, 248, 250, 251, 252,
-  256, 259, 286, 287, 288, 295, 303, 304, 305, 306, 308, 313, 315, 316, 317,
-  319, 321, 322, 324, 328, 334, 337, 345, 347, 351, 352, 355, 356, 364, 371,
-  378, 384, 385, 399, 402, 411, 413]);
-
-  addPreset('druid', 'Druid Base', [1, 7, 8, 9, 12, 14, 25, 29, 31, 32, 38, 43,
-  47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 94, 99, 102, 103,
-  109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134, 137, 139, 145, 149,
-  150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175, 177, 181, 182,
-  185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212, 219, 220, 221,
-  222, 223, 225, 230, 236, 237, 238, 239, 240, 247, 250, 256, 259, 264, 269,
-  270, 275, 281, 287, 289, 291, 297, 300, 303, 305, 306, 313, 314, 316, 318,
-  324, 330, 331, 335, 340, 342, 346, 348, 350, 355, 356, 357, 360, 361, 372,
-  374, 375, 376, 379, 380, 382, 384, 387, 392, 396, 397, 398, 400, 401, 402,
-  403, 406, 407, 408]);
-
-  addPreset('druidarctic', 'Druid: Arctic', [1, 7, 8, 9, 12, 14, 25, 29, 31, 32,
-  38, 43, 47, 51, 63, 67, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 94,
-  99, 102, 103, 109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134, 137, 139,
-  145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175, 177,
-  181, 182, 185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212, 219,
-  220, 221, 222, 223, 225, 230, 236, 237, 238, 239, 240, 247, 250, 256, 259,
-  264, 269, 270, 275, 281, 287, 289, 291, 297, 300, 303, 305, 306, 313, 314,
-  316, 318, 324, 330, 331, 335, 340, 342, 343, 346, 348, 350, 355, 356, 357,
-  360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387, 392, 396, 397, 398,
-  400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druidcoast', 'Druid: Coast', [1, 7, 8, 9, 12, 14, 25, 29, 31, 32,
-  38, 43, 47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 94, 99,
-  102, 103, 109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134, 137, 139,
-  145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175, 177,
-  181, 182, 185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212, 219,
-  220, 221, 222, 223, 225, 230, 236, 237, 238, 239, 240, 247, 250, 256, 259,
-  264, 265, 267, 269, 270, 275, 281, 287, 289, 291, 297, 300, 303, 305, 306,
-  313, 314, 316, 318, 324, 330, 331, 335, 340, 342, 346, 348, 350, 355, 356,
-  357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387, 392, 396, 397,
-  398, 400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druiddesert', 'Druid: Desert', [1, 7, 8, 9, 12, 14, 25, 29, 31, 32,
-  38, 42, 43, 47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 93,
-  94, 99, 102, 103, 109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134, 137,
-  139, 145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175,
-  177, 181, 182, 185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212,
-  219, 220, 221, 222, 223, 225, 230, 236, 237, 238, 239, 240, 247, 250, 256,
-  259, 264, 269, 270, 275, 281, 287, 289, 291, 297, 300, 303, 305, 306, 313,
-  314, 316, 318, 324, 330, 331, 335, 337, 340, 342, 346, 348, 350, 355, 356,
-  357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387, 392, 396, 397,
-  398, 400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druidforest', 'Druid: Forest', [1, 7, 8, 9, 12, 14, 25, 29, 31, 32,
-  38, 43, 47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 94, 99,
-  102, 103, 109, 110, 116, 118, 121, 126, 127, 128, 129, 130, 132, 134, 137,
-  139, 145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175,
-  177, 181, 182, 185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212,
-  219, 220, 221, 222, 223, 225, 230, 236, 237, 238, 239, 240, 247, 250, 256,
-  259, 264, 269, 270, 275, 281, 287, 289, 291, 297, 300, 303, 305, 306, 313,
-  314, 316, 318, 324, 330, 331, 335, 340, 342, 346, 348, 349, 350, 355, 356,
-  357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387, 392, 396, 397,
-  398, 400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druidgrassland', 'Druid: Grassland', [1, 7, 8, 9, 12, 14, 25, 29,
-  31, 32, 38, 43, 47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92,
-  94, 99, 102, 103, 109, 110, 116, 118, 121, 125, 126, 127, 128, 129, 130, 132,
-  134, 137, 139, 145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170,
-  172, 175, 177, 181, 182, 185, 189, 191, 192, 195, 197, 198, 199, 200, 202,
-  206, 211, 212, 219, 220, 221, 222, 223, 224, 225, 230, 236, 237, 238, 239,
-  240, 247, 250, 256, 259, 264, 269, 270, 275, 281, 287, 289, 291, 297, 300,
-  303, 305, 306, 313, 314, 316, 318, 324, 330, 331, 335, 340, 342, 346, 348,
-  350, 355, 356, 357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387,
-  392, 396, 397, 398, 400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druidmountain', 'Druid: Mountain', [1, 7, 8, 9, 12, 14, 25, 29, 31,
-  32, 38, 43, 47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 94,
-  99, 102, 103, 109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134, 137, 139,
-  145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175, 177,
-  181, 182, 185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212, 219,
-  220, 221, 222, 223, 225, 230, 234, 236, 237, 238, 239, 240, 247, 250, 256,
-  259, 264, 269, 270, 275, 281, 282, 287, 289, 291, 297, 300, 303, 305, 306,
-  313, 314, 316, 318, 324, 330, 331, 335, 340, 342, 346, 348, 349, 350, 355,
-  356, 357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387, 392, 396,
-  397, 398, 400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druidswamp', 'Druid: Swamp', [1, 7, 8, 9, 12, 14, 25, 29, 31, 32,
-  38, 43, 47, 51, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89, 92, 94, 99,
-  101, 102, 103, 109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134, 137,
-  139, 145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172, 175,
-  177, 181, 182, 185, 189, 191, 192, 195, 198, 199, 200, 202, 206, 211, 212,
-  219, 220, 221, 222, 223, 225, 230, 236, 237, 238, 239, 240, 247, 250, 256,
-  257, 259, 264, 269, 270, 275, 281, 287, 289, 291, 297, 300, 303, 305, 306,
-  313, 314, 316, 318, 324, 330, 331, 335, 340, 342, 346, 348, 350, 354, 355,
-  356, 357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384, 387, 392, 396,
-  397, 398, 400, 401, 402, 403, 406, 407, 408]);
-
-  addPreset('druidunderdark', 'Druid: Underdark', [1, 7, 8, 9, 12, 14, 25, 29,
-  31, 32, 38, 43, 47, 51, 59, 63, 68, 69, 73, 75, 77, 81, 83, 86, 87, 88, 89,
-  92, 94, 99, 102, 103, 109, 110, 116, 121, 126, 127, 128, 129, 130, 132, 134,
-  137, 139, 145, 149, 150, 153, 154, 159, 160, 161, 163, 166, 169, 170, 172,
-  173, 175, 177, 181, 182, 184, 185, 189, 191, 192, 195, 198, 199, 200, 202,
-  206, 211, 212, 219, 220, 221, 222, 223, 225, 230, 236, 237, 238, 239, 240,
-  247, 250, 256, 259, 264, 269, 270, 275, 281, 287, 289, 291, 297, 300, 303,
-  305, 306, 313, 314, 316, 318, 324, 330, 331, 335, 340, 342, 346, 348, 349,
-  350, 354, 355, 356, 357, 360, 361, 372, 374, 375, 376, 379, 380, 382, 384,
-  387, 392, 396, 397, 398, 400, 401, 402, 403, 404, 406, 407, 408]);
-
-  addPreset('paladin', 'Paladin Base', [4, 22, 23, 24, 27, 28, 37, 39, 45, 55,
-  61, 64, 93, 98, 99, 103, 104, 107, 108, 109, 110, 115, 116, 119, 133, 152,
-  175, 203, 230, 237, 238, 243, 248, 304, 305, 306, 308, 315, 319, 325, 334,
-  353, 373, 412, 413]);
-
-  addPreset('paladinancients', 'Paladin: Ancients', [4, 22, 23, 24, 27, 28, 37,
-  39, 45, 55, 61, 63, 64, 93, 98, 99, 103, 104, 107, 108, 109, 110, 115, 116,
-  119, 133, 136, 152, 175, 203, 212, 230, 237, 238, 243, 248, 267, 270, 289,
-  303, 304, 305, 306, 308, 315, 319, 325, 334, 346, 353, 356, 373, 382, 412,
-  413]);
-
-  addPreset('paladindevotion', 'Paladin: Devotion', [4, 22, 23, 24, 27, 28, 30,
-  37, 39, 45, 55, 61, 62, 64, 93, 98, 99, 103, 104, 107, 108, 109, 110, 115,
-  116, 119, 133, 152, 162, 170, 175, 187, 203, 230, 237, 238, 243, 248, 304,
-  305, 306, 308, 315, 319, 322, 325, 334, 353, 373, 412, 413]);
-
-  addPreset('paladinvengeance', 'Paladin: Vengeance', [4, 22, 23, 24, 26, 27,
-  28, 37, 39, 45, 55, 61, 64, 93, 98, 99, 103, 104, 107, 108, 109, 110, 112,
-  115, 116, 119, 133, 152, 175, 197, 203, 205, 206, 209, 230, 237, 238, 243,
-  248, 267, 303, 304, 305, 306, 308, 315, 319, 324, 325, 334, 353, 373, 412,
-  413]);
+  $('#edition').val(edition).bind('change', function() {
+    window.location.search = selectedSpellsBitSet.toString(16) + ($(this).val() === '2024' ? '&2024' : '');
+  });
 
   // Filter buttons.
   var toggleFilter = function(dom, filter, v) {
@@ -497,58 +312,32 @@ $(document).ready(function() {
     refilter();
   }
 
-  $('#filterphb').bind('click',function() { toggleFilter(this, filterSources, 'PHB') });
-  $('#filtereepc').bind('click',function() { toggleFilter(this, filterSources, 'EE PC') });
-  $('#filterscag').bind('click',function() { toggleFilter(this, filterSources, 'SCAG') });
-  $('#filteruatobm').bind('click',function() { toggleFilter(this, filterSources, 'UA TOBM') });
+  var addFilterButton = function($container, cls, filter, value, label) {
+    $(`<a class="filterbutton ${cls}"></a>`).text(label || value).appendTo($container)
+      .bind('click', function() { toggleFilter(this, filter, value) });
+    $container.append(' ');
+  };
+
+  data.sources.forEach(s => addFilterButton($('#sourcefilters'), 'filtersource', filterSources, s));
+  CLASSES.concat(['Ritual Caster']).forEach(c => addFilterButton($('#classfilters'), 'filterclass', filterClasses, c));
+  CLASSES.forEach(function(c) {
+    var subclasses = data.subclasses.filter(sc => sc.className === c);
+    if (subclasses.length === 0) return;
+
+    var $row = $(`<div>${c}: </div>`).appendTo('#subclassfilters');
+    subclasses.forEach(sc => addFilterButton($row, 'filtersubclass', filterSubclasses, sc.key, sc.name));
+  });
+
   $('#clearsources').bind('click', function() {
     $('a.filtersource').removeClass('selected');
-    filterSources = new Set();
+    filterSources.clear();
     refilter();
   });
 
-  $('#filtersorcerer').bind('click', function() { toggleFilter(this, filterClasses, 'Sorcerer') });
-  $('#filterwizard').bind('click', function() { toggleFilter(this, filterClasses, 'Wizard') });
-  $('#filterdruid').bind('click', function() { toggleFilter(this, filterClasses, 'Druid') });
-  $('#filterranger').bind('click', function() { toggleFilter(this, filterClasses, 'Ranger') });
-  $('#filtercleric').bind('click', function() { toggleFilter(this, filterClasses, 'Cleric') });
-  $('#filterpaladin').bind('click', function() { toggleFilter(this, filterClasses, 'Paladin') });
-  $('#filterritualcaster').bind('click', function() { toggleFilter(this, filterClasses, 'Ritual Caster') });
-  $('#filterbard').bind('click', function() { toggleFilter(this, filterClasses, 'Bard') });
-  $('#filterwarlock').bind('click', function() { toggleFilter(this, filterClasses, 'Warlock') });
-
-  $('#filternature').bind('click', function() { toggleFilter(this, filterDomains, 'Nature') });
-  $('#filterknowledge').bind('click', function() { toggleFilter(this, filterDomains, 'Knowledge') });
-  $('#filterlife').bind('click', function() { toggleFilter(this, filterDomains, 'Life') });
-  $('#filtertrickery').bind('click', function() { toggleFilter(this, filterDomains, 'Trickery') });
-  $('#filterlight').bind('click', function() { toggleFilter(this, filterDomains, 'Light') });
-  $('#filtertempest').bind('click', function() { toggleFilter(this, filterDomains, 'Tempest') });
-  $('#filterwar').bind('click', function() { toggleFilter(this, filterDomains, 'War') });
-
-  $('#filterforest').bind('click', function() { toggleFilter(this, filterCircles, 'Forest') });
-  $('#filterdesert').bind('click', function() { toggleFilter(this, filterCircles, 'Desert') });
-  $('#filterunderdark').bind('click', function() { toggleFilter(this, filterCircles, 'Underdark') });
-  $('#filterarctic').bind('click', function() { toggleFilter(this, filterCircles, 'Arctic') });
-  $('#filtercoast').bind('click', function() { toggleFilter(this, filterCircles, 'Coast') });
-  $('#filterswamp').bind('click', function() { toggleFilter(this, filterCircles, 'Swamp') });
-  $('#filtergrassland').bind('click', function() { toggleFilter(this, filterCircles, 'Grassland') });
-  $('#filtermountain').bind('click', function() { toggleFilter(this, filterCircles, 'Mountain') });
-
-  $('#filtervengeance').bind('click', function() { toggleFilter(this, filterOaths, 'Vengeance') });
-  $('#filterdevotion').bind('click', function() { toggleFilter(this, filterOaths, 'Devotion') });
-  $('#filterancients').bind('click', function() { toggleFilter(this, filterOaths, 'Ancients') });
-
-  $('#filterfiend').bind('click', function() { toggleFilter(this, filterPatrons, 'Fiend') });
-  $('#filterarchfey').bind('click', function() { toggleFilter(this, filterPatrons, 'Archfey') });
-  $('#filtergreatoldone').bind('click', function() { toggleFilter(this, filterPatrons, 'Great Old One') });
-
   $('#clearlists').bind('click', function() {
-    $('a.filterclass, a.filterdomain, a.filtercircle, a.filteroath, a.filterpatron').removeClass('selected');
-    filterClasses = new Set();
-    filterDomains = new Set();
-    filterCircles = new Set();
-    filterOaths = new Set();
-    filterPatrons = new Set();
+    $('a.filterclass, a.filtersubclass').removeClass('selected');
+    filterClasses.clear();
+    filterSubclasses.clear();
     refilter();
   });
 
@@ -596,14 +385,10 @@ $(document).ready(function() {
 
   $('#clearfilters').bind('click', function() {
     $('.filterbutton').removeClass('selected');
-    $('#filterphb').addClass('selected');
 
-    filterSources = new Set(['PHB']);
-    filterClasses = new Set();
-    filterDomains = new Set();
-    filterCircles = new Set();
-    filterOaths = new Set();
-    filterPatrons = new Set();
+    filterSources.clear();
+    filterClasses.clear();
+    filterSubclasses.clear();
     filterSchools = new Set();
     filterLevels = new Set();
 
@@ -611,5 +396,6 @@ $(document).ready(function() {
     filterSearch = '';
 
     refilter();
+  });
   });
 });
